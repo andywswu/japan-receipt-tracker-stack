@@ -3,6 +3,7 @@ import { useEffect, useState } from "react";
 import Link from "next/link";
 import { Receipt, CATEGORIES } from "@/lib/types";
 import { getSettings, formatJPY, formatTWD, toTWD } from "@/lib/settings";
+import { getLocalReceipts, deleteLocalReceipt } from "@/lib/local-store";
 
 const CATEGORY_COLORS: Record<string, string> = {
   餐飲: "#f97316", 交通: "#3b82f6", 購物: "#a855f7",
@@ -15,29 +16,21 @@ export default function HistoryPage() {
   const [search, setSearch] = useState("");
   const [filterCategory, setFilterCategory] = useState("全部");
   const [filterUser, setFilterUser] = useState("全部");
-  const [deleting, setDeleting] = useState<string | null>(null);
 
   const settings = typeof window !== "undefined" ? getSettings() : null;
   const exchangeRate = settings?.exchangeRate ?? 0.21;
   const users = ["全部", settings?.user1 ?? "Andy", settings?.user2 ?? "旅伴"];
 
   useEffect(() => {
-    fetch("/api/notion")
-      .then((r) => r.json())
-      .then((data) => { setReceipts(data); setLoading(false); })
-      .catch(() => setLoading(false));
+    const data = getLocalReceipts().sort((a, b) => b.date.localeCompare(a.date));
+    setReceipts(data);
+    setLoading(false);
   }, []);
 
-  async function handleDelete(id: string) {
+  function handleDelete(id: string) {
     if (!confirm("確定刪除這筆記錄？")) return;
-    setDeleting(id);
-    await fetch("/api/notion/update", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ id, action: "delete" }),
-    });
+    deleteLocalReceipt(id);
     setReceipts((prev) => prev.filter((r) => r.id !== id));
-    setDeleting(null);
   }
 
   const filtered = receipts.filter((r) => {
@@ -50,7 +43,6 @@ export default function HistoryPage() {
 
   const total = filtered.reduce((s, r) => s + r.amountJPY, 0);
 
-  // Group by date
   const grouped: Record<string, Receipt[]> = {};
   for (const r of filtered) {
     if (!grouped[r.date]) grouped[r.date] = [];
@@ -67,57 +59,29 @@ export default function HistoryPage() {
       </div>
 
       <div style={{ padding: "12px 16px", borderBottom: "1px solid var(--border)" }}>
-        <input
-          placeholder="搜尋店名、商品、地區..."
-          value={search}
-          onChange={(e) => setSearch(e.target.value)}
-          style={{ marginBottom: 10 }}
-        />
+        <input placeholder="搜尋店名、商品、地區..." value={search} onChange={(e) => setSearch(e.target.value)} style={{ marginBottom: 10 }} />
         <div style={{ display: "flex", gap: 8, overflowX: "auto", paddingBottom: 4 }}>
           {["全部", ...CATEGORIES].map((c) => (
-            <button
-              key={c}
-              onClick={() => setFilterCategory(c)}
-              style={{
-                flexShrink: 0,
-                padding: "4px 12px",
-                borderRadius: 20,
-                fontSize: 12,
-                fontWeight: 600,
-                border: "1px solid var(--border)",
-                background: filterCategory === c ? "var(--primary)" : "var(--card)",
-                color: filterCategory === c ? "white" : "var(--muted)",
-                cursor: "pointer",
-              }}
-            >
-              {c}
-            </button>
+            <button key={c} onClick={() => setFilterCategory(c)} style={{
+              flexShrink: 0, padding: "4px 12px", borderRadius: 20, fontSize: 12, fontWeight: 600,
+              border: "1px solid var(--border)",
+              background: filterCategory === c ? "var(--primary)" : "var(--card)",
+              color: filterCategory === c ? "white" : "var(--muted)", cursor: "pointer",
+            }}>{c}</button>
           ))}
         </div>
         <div style={{ display: "flex", gap: 8, marginTop: 8 }}>
           {users.map((u) => (
-            <button
-              key={u}
-              onClick={() => setFilterUser(u)}
-              style={{
-                flexShrink: 0,
-                padding: "4px 12px",
-                borderRadius: 20,
-                fontSize: 12,
-                fontWeight: 600,
-                border: "1px solid var(--border)",
-                background: filterUser === u ? "var(--accent)" : "var(--card)",
-                color: filterUser === u ? "white" : "var(--muted)",
-                cursor: "pointer",
-              }}
-            >
-              {u}
-            </button>
+            <button key={u} onClick={() => setFilterUser(u)} style={{
+              flexShrink: 0, padding: "4px 12px", borderRadius: 20, fontSize: 12, fontWeight: 600,
+              border: "1px solid var(--border)",
+              background: filterUser === u ? "var(--accent)" : "var(--card)",
+              color: filterUser === u ? "white" : "var(--muted)", cursor: "pointer",
+            }}>{u}</button>
           ))}
         </div>
       </div>
 
-      {/* Summary */}
       <div style={{ padding: "10px 16px", display: "flex", justifyContent: "space-between", fontSize: 13, color: "var(--muted)", borderBottom: "1px solid var(--border)" }}>
         <span>{filtered.length} 筆記錄</span>
         <span style={{ fontWeight: 700, color: "var(--text)" }}>
@@ -132,39 +96,26 @@ export default function HistoryPage() {
           </div>
         ) : filtered.length === 0 ? (
           <div style={{ textAlign: "center", padding: 48, color: "var(--muted)" }}>
-            沒有符合的記錄
+            {receipts.length === 0 ? "還沒有記錄，點「+ 新增」或掃描收據開始！" : "沒有符合的記錄"}
           </div>
         ) : (
           dates.map((date) => (
             <div key={date}>
-              <div style={{ fontSize: 12, fontWeight: 600, color: "var(--muted)", padding: "14px 0 6px", textTransform: "uppercase" }}>
+              <div style={{ fontSize: 12, fontWeight: 600, color: "var(--muted)", padding: "14px 0 6px" }}>
                 {date} · {formatJPY(grouped[date].reduce((s, r) => s + r.amountJPY, 0))}
               </div>
               <div className="card" style={{ padding: 0, overflow: "hidden" }}>
                 {grouped[date].map((r, i) => (
-                  <div
-                    key={r.id}
-                    style={{
-                      display: "flex",
-                      alignItems: "center",
-                      gap: 12,
-                      padding: "14px 16px",
-                      borderBottom: i < grouped[date].length - 1 ? "1px solid var(--border)" : "none",
-                    }}
-                  >
-                    <div
-                      style={{
-                        width: 36,
-                        height: 36,
-                        borderRadius: 10,
-                        background: `${CATEGORY_COLORS[r.category]}20`,
-                        display: "flex",
-                        alignItems: "center",
-                        justifyContent: "center",
-                        fontSize: 18,
-                        flexShrink: 0,
-                      }}
-                    >
+                  <div key={r.id} style={{
+                    display: "flex", alignItems: "center", gap: 12, padding: "14px 16px",
+                    borderBottom: i < grouped[date].length - 1 ? "1px solid var(--border)" : "none",
+                  }}>
+                    <div style={{
+                      width: 36, height: 36, borderRadius: 10,
+                      background: `${CATEGORY_COLORS[r.category]}20`,
+                      display: "flex", alignItems: "center", justifyContent: "center",
+                      fontSize: 18, flexShrink: 0,
+                    }}>
                       {r.category === "餐飲" ? "🍽️" : r.category === "交通" ? "🚃" : r.category === "購物" ? "🛍️" : r.category === "門票" ? "🎫" : r.category === "住宿" ? "🏨" : r.category === "藥品" ? "💊" : "📦"}
                     </div>
                     <div style={{ flex: 1, minWidth: 0 }}>
@@ -179,22 +130,10 @@ export default function HistoryPage() {
                       <div style={{ fontWeight: 700, fontSize: 15 }}>{formatJPY(r.amountJPY)}</div>
                       <div style={{ fontSize: 11, color: "var(--muted)" }}>{r.paymentMethod}</div>
                     </div>
-                    <button
-                      onClick={() => handleDelete(r.id)}
-                      disabled={deleting === r.id}
-                      style={{
-                        background: "none",
-                        border: "none",
-                        color: "var(--danger)",
-                        cursor: "pointer",
-                        fontSize: 16,
-                        padding: "4px",
-                        opacity: deleting === r.id ? 0.4 : 0.7,
-                        flexShrink: 0,
-                      }}
-                    >
-                      🗑️
-                    </button>
+                    <button onClick={() => handleDelete(r.id)} style={{
+                      background: "none", border: "none", color: "var(--danger)",
+                      cursor: "pointer", fontSize: 16, padding: "4px", opacity: 0.7, flexShrink: 0,
+                    }}>🗑️</button>
                   </div>
                 ))}
               </div>
@@ -204,22 +143,10 @@ export default function HistoryPage() {
       </div>
 
       <nav className="nav">
-        <Link href="/" className="nav-item">
-          <span style={{ fontSize: 20 }}>🏠</span>
-          <span>首頁</span>
-        </Link>
-        <Link href="/scan" className="nav-item">
-          <span style={{ fontSize: 20 }}>📷</span>
-          <span>掃描</span>
-        </Link>
-        <Link href="/history" className="nav-item active">
-          <span style={{ fontSize: 20 }}>📋</span>
-          <span>記錄</span>
-        </Link>
-        <Link href="/stats" className="nav-item">
-          <span style={{ fontSize: 20 }}>📊</span>
-          <span>統計</span>
-        </Link>
+        <Link href="/" className="nav-item"><span style={{ fontSize: 20 }}>🏠</span><span>首頁</span></Link>
+        <Link href="/scan" className="nav-item"><span style={{ fontSize: 20 }}>📷</span><span>掃描</span></Link>
+        <Link href="/history" className="nav-item active"><span style={{ fontSize: 20 }}>📋</span><span>記錄</span></Link>
+        <Link href="/stats" className="nav-item"><span style={{ fontSize: 20 }}>📊</span><span>統計</span></Link>
       </nav>
     </>
   );

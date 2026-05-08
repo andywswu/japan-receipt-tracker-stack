@@ -3,7 +3,8 @@ import { useState } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
 import { CATEGORIES, PAYMENT_METHODS, TAX_TYPES } from "@/lib/types";
-import { getSettings, detectRegion } from "@/lib/settings";
+import { getSettings, detectRegion, toTWD } from "@/lib/settings";
+import { saveLocalReceipt } from "@/lib/local-store";
 
 export default function AddPage() {
   const router = useRouter();
@@ -29,7 +30,7 @@ export default function AddPage() {
     });
   }
 
-  async function save() {
+  function save() {
     if (!form.storeName || !form.amountJPY) {
       setError("請填寫店名和金額");
       return;
@@ -38,19 +39,22 @@ export default function AddPage() {
     setError("");
     try {
       const exchangeRate = settings?.exchangeRate ?? 0.21;
-      const payload = {
-        ...form,
-        amountJPY: Number(form.amountJPY),
-        amountTWD: Math.round(Number(form.amountJPY) * exchangeRate),
-      };
-
-      const res = await fetch("/api/notion", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(payload),
+      const amountJPY = Number(form.amountJPY);
+      saveLocalReceipt({
+        storeName: form.storeName,
+        storeNameJa: form.storeNameJa,
+        items: form.items || form.storeName,
+        itemsJa: form.itemsJa,
+        amountJPY,
+        amountTWD: Math.round(toTWD(amountJPY, exchangeRate)),
+        taxType: form.taxType as never,
+        category: form.category as never,
+        paymentMethod: form.paymentMethod as never,
+        date: form.date,
+        region: form.region,
+        user: form.user,
+        notes: form.notes,
       });
-
-      if (!res.ok) throw new Error("儲存失敗");
       router.push("/history");
     } catch (err) {
       setError(err instanceof Error ? err.message : "儲存失敗");
@@ -69,40 +73,21 @@ export default function AddPage() {
       <div className="page" style={{ paddingTop: 20 }}>
         <div className="field">
           <label>店名（繁中）*</label>
-          <input
-            placeholder="例：全家便利商店"
-            value={form.storeName}
-            onChange={(e) => update("storeName", e.target.value)}
-          />
+          <input placeholder="例：全家便利商店" value={form.storeName} onChange={(e) => update("storeName", e.target.value)} />
         </div>
-
         <div className="field">
           <label>店名（日文）</label>
-          <input
-            placeholder="例：ファミリーマート"
-            value={form.storeNameJa}
-            onChange={(e) => update("storeNameJa", e.target.value)}
-          />
+          <input placeholder="例：ファミリーマート" value={form.storeNameJa} onChange={(e) => update("storeNameJa", e.target.value)} />
         </div>
-
         <div className="field">
           <label>商品描述</label>
-          <input
-            placeholder="例：飯糰, 綠茶"
-            value={form.items}
-            onChange={(e) => update("items", e.target.value)}
-          />
+          <input placeholder="例：飯糰, 綠茶" value={form.items} onChange={(e) => update("items", e.target.value)} />
         </div>
 
         <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 12 }}>
           <div className="field">
             <label>金額（日幣）*</label>
-            <input
-              type="number"
-              placeholder="0"
-              value={form.amountJPY}
-              onChange={(e) => update("amountJPY", e.target.value)}
-            />
+            <input type="number" placeholder="0" value={form.amountJPY} onChange={(e) => update("amountJPY", e.target.value)} />
           </div>
           <div className="field">
             <label>稅制</label>
@@ -147,26 +132,12 @@ export default function AddPage() {
 
         <div className="field">
           <label>備註</label>
-          <textarea
-            value={form.notes}
-            onChange={(e) => update("notes", e.target.value)}
-            rows={2}
-            placeholder="稅制說明、折扣等"
-          />
+          <textarea value={form.notes} onChange={(e) => update("notes", e.target.value)} rows={2} placeholder="稅制說明、折扣等" />
         </div>
 
-        {error && (
-          <div style={{ color: "var(--danger)", fontSize: 14, marginBottom: 12, textAlign: "center" }}>
-            {error}
-          </div>
-        )}
+        {error && <div style={{ color: "var(--danger)", fontSize: 14, marginBottom: 12, textAlign: "center" }}>{error}</div>}
 
-        <button
-          className="btn btn-primary"
-          onClick={save}
-          disabled={saving}
-          style={{ fontSize: 16, opacity: saving ? 0.6 : 1 }}
-        >
+        <button className="btn btn-primary" onClick={save} disabled={saving} style={{ fontSize: 16, opacity: saving ? 0.6 : 1 }}>
           {saving ? <><span className="spin">⏳</span> 儲存中...</> : "💾 儲存"}
         </button>
       </div>

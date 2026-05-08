@@ -1,20 +1,18 @@
 "use client";
 import { useEffect, useState } from "react";
-import { useRouter } from "next/navigation";
 import Link from "next/link";
 import { AppSettings } from "@/lib/types";
 import { getSettings, saveSettings, DEFAULT_SETTINGS, formatJPY } from "@/lib/settings";
+import { renameLocalUser, getLocalReceipts } from "@/lib/local-store";
 
 export default function SettingsPage() {
-  const router = useRouter();
   const [form, setForm] = useState<AppSettings>(DEFAULT_SETTINGS);
   const [saved, setSaved] = useState(false);
-  const [renaming, setRenaming] = useState(false);
-  const [debug, setDebug] = useState<Record<string, unknown>>({});
+  const [receiptCount, setReceiptCount] = useState(0);
 
   useEffect(() => {
     setForm(getSettings());
-    fetch("/api/debug").then((r) => r.json()).then(setDebug);
+    setReceiptCount(getLocalReceipts().length);
   }, []);
 
   function update(key: keyof AppSettings, value: string | number) {
@@ -27,16 +25,11 @@ export default function SettingsPage() {
     setTimeout(() => setSaved(false), 2000);
   }
 
-  async function handleRenameUser(oldName: string, newName: string) {
+  function handleRenameUser(oldName: string, newName: string) {
     if (!oldName || !newName || oldName === newName) return;
-    setRenaming(true);
-    await fetch("/api/notion/rename-user", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ oldName, newName }),
-    });
-    setRenaming(false);
-    alert(`已將「${oldName}」更新為「${newName}」`);
+    const count = renameLocalUser(oldName, newName);
+    alert(`已將「${oldName}」更新為「${newName}」，共更新 ${count} 筆記錄`);
+    setReceiptCount(getLocalReceipts().length);
   }
 
   const dailyBudget = form.budget > 0 && form.tripDays > 0
@@ -137,7 +130,7 @@ export default function SettingsPage() {
               />
               <button
                 onClick={() => {
-                  const oldName = prompt("輸入舊名稱（Notion 中的名稱）");
+                  const oldName = prompt("輸入要更新的舊名稱");
                   if (oldName) handleRenameUser(oldName, form.user1);
                 }}
                 style={{
@@ -151,7 +144,7 @@ export default function SettingsPage() {
                   fontSize: 13,
                 }}
               >
-                {renaming ? "..." : "同步"}
+                更名
               </button>
             </div>
           </div>
@@ -164,7 +157,7 @@ export default function SettingsPage() {
               />
               <button
                 onClick={() => {
-                  const oldName = prompt("輸入舊名稱（Notion 中的名稱）");
+                  const oldName = prompt("輸入要更新的舊名稱");
                   if (oldName) handleRenameUser(oldName, form.user2);
                 }}
                 style={{
@@ -178,7 +171,7 @@ export default function SettingsPage() {
                   fontSize: 13,
                 }}
               >
-                {renaming ? "..." : "同步"}
+                更名
               </button>
             </div>
           </div>
@@ -189,28 +182,16 @@ export default function SettingsPage() {
         <div className="card" style={{ marginBottom: 24 }}>
           <div style={{ display: "flex", flexDirection: "column", gap: 8, fontSize: 13 }}>
             <div style={{ display: "flex", justifyContent: "space-between" }}>
-              <span style={{ color: "var(--muted)" }}>模式</span>
-              <span style={{ color: debug.demoMode ? "var(--accent)" : "var(--success)", fontWeight: 600 }}>
-                {debug.demoMode ? "🎭 Demo 模式" : "✅ 正式模式"}
-              </span>
+              <span style={{ color: "var(--muted)" }}>資料儲存</span>
+              <span style={{ color: "var(--success)", fontWeight: 600 }}>✅ 本機儲存</span>
             </div>
             <div style={{ display: "flex", justifyContent: "space-between" }}>
-              <span style={{ color: "var(--muted)" }}>Gemini API</span>
-              <span style={{ color: debug.hasGeminiKey ? "var(--success)" : "var(--danger)" }}>
-                {debug.hasGeminiKey ? "✅ 已設定" : "❌ 未設定"}
-              </span>
+              <span style={{ color: "var(--muted)" }}>收據筆數</span>
+              <span style={{ fontWeight: 600 }}>{receiptCount} 筆</span>
             </div>
             <div style={{ display: "flex", justifyContent: "space-between" }}>
-              <span style={{ color: "var(--muted)" }}>Notion API</span>
-              <span style={{ color: debug.hasNotionKey ? "var(--success)" : "var(--danger)" }}>
-                {debug.hasNotionKey ? "✅ 已設定" : "❌ 未設定"}
-              </span>
-            </div>
-            <div style={{ display: "flex", justifyContent: "space-between" }}>
-              <span style={{ color: "var(--muted)" }}>Notion Database</span>
-              <span style={{ color: debug.hasNotionDb ? "var(--success)" : "var(--danger)" }}>
-                {debug.hasNotionDb ? "✅ 已設定" : "❌ 未設定"}
-              </span>
+              <span style={{ color: "var(--muted)" }}>AI 辨識</span>
+              <span style={{ color: "var(--success)" }}>✅ Gemini 2.0 Flash</span>
             </div>
           </div>
         </div>

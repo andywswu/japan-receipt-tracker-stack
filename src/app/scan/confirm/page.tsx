@@ -3,7 +3,8 @@ import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
 import { GeminiReceiptResult, CATEGORIES, PAYMENT_METHODS, TAX_TYPES } from "@/lib/types";
-import { getSettings, detectRegion } from "@/lib/settings";
+import { getSettings, detectRegion, toTWD } from "@/lib/settings";
+import { saveLocalReceipt } from "@/lib/local-store";
 
 export default function ConfirmPage() {
   const router = useRouter();
@@ -34,35 +35,27 @@ export default function ConfirmPage() {
     });
   }
 
-  async function save() {
+  function save() {
     if (!form) return;
     setSaving(true);
     setError("");
     try {
       const exchangeRate = settings?.exchangeRate ?? 0.21;
-      const payload = {
+      saveLocalReceipt({
         storeName: form.storeName,
         storeNameJa: form.storeNameJa,
         items: form.items,
         itemsJa: form.itemsJa,
         amountJPY: Number(form.amountJPY),
-        amountTWD: Math.round(Number(form.amountJPY) * exchangeRate),
-        taxType: form.taxType,
-        category: form.category,
-        paymentMethod: form.paymentMethod,
+        amountTWD: Math.round(toTWD(Number(form.amountJPY), exchangeRate)),
+        taxType: form.taxType as never,
+        category: form.category as never,
+        paymentMethod: form.paymentMethod as never,
         date: form.date,
         region: form.region,
         user: form.user,
         notes: form.notes,
-      };
-
-      const res = await fetch("/api/notion", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(payload),
       });
-
-      if (!res.ok) throw new Error("儲存失敗");
       sessionStorage.removeItem("scan-result");
       router.push("/history");
     } catch (err) {
@@ -86,10 +79,7 @@ export default function ConfirmPage() {
       </div>
 
       <div className="page" style={{ paddingTop: 20 }}>
-        <div
-          className="card"
-          style={{ marginBottom: 16, background: "linear-gradient(135deg, #1e3a5f, #1e293b)", border: "1px solid #3b82f6" }}
-        >
+        <div className="card" style={{ marginBottom: 16, background: "linear-gradient(135deg, #1e3a5f, #1e293b)", border: "1px solid #3b82f6" }}>
           <div style={{ fontSize: 12, color: "#93c5fd", marginBottom: 4 }}>✨ AI 辨識完成，請確認並修正</div>
           <div style={{ fontSize: 18, fontWeight: 700 }}>{form.storeName}</div>
           <div style={{ fontSize: 13, color: "var(--muted)" }}>{form.storeNameJa}</div>
@@ -99,17 +89,14 @@ export default function ConfirmPage() {
           <label>店名（繁中）</label>
           <input value={form.storeName} onChange={(e) => update("storeName", e.target.value)} />
         </div>
-
         <div className="field">
           <label>店名（日文）</label>
           <input value={form.storeNameJa} onChange={(e) => update("storeNameJa", e.target.value)} />
         </div>
-
         <div className="field">
           <label>商品（繁中）</label>
           <input value={form.items} onChange={(e) => update("items", e.target.value)} />
         </div>
-
         <div className="field">
           <label>商品（日文）</label>
           <input value={form.itemsJa} onChange={(e) => update("itemsJa", e.target.value)} />
@@ -118,11 +105,7 @@ export default function ConfirmPage() {
         <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 12 }}>
           <div className="field">
             <label>金額（日幣）</label>
-            <input
-              type="number"
-              value={form.amountJPY}
-              onChange={(e) => update("amountJPY", Number(e.target.value))}
-            />
+            <input type="number" value={form.amountJPY} onChange={(e) => update("amountJPY", Number(e.target.value))} />
           </div>
           <div className="field">
             <label>稅制</label>
@@ -167,25 +150,12 @@ export default function ConfirmPage() {
 
         <div className="field">
           <label>備註</label>
-          <textarea
-            value={form.notes}
-            onChange={(e) => update("notes", e.target.value)}
-            rows={2}
-          />
+          <textarea value={form.notes} onChange={(e) => update("notes", e.target.value)} rows={2} />
         </div>
 
-        {error && (
-          <div style={{ color: "var(--danger)", fontSize: 14, marginBottom: 12, textAlign: "center" }}>
-            {error}
-          </div>
-        )}
+        {error && <div style={{ color: "var(--danger)", fontSize: 14, marginBottom: 12, textAlign: "center" }}>{error}</div>}
 
-        <button
-          className="btn btn-primary"
-          onClick={save}
-          disabled={saving}
-          style={{ fontSize: 16, opacity: saving ? 0.6 : 1 }}
-        >
+        <button className="btn btn-primary" onClick={save} disabled={saving} style={{ fontSize: 16, opacity: saving ? 0.6 : 1 }}>
           {saving ? <><span className="spin">⏳</span> 儲存中...</> : "💾 確認儲存"}
         </button>
       </div>

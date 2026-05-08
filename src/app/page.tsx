@@ -3,6 +3,7 @@ import { useEffect, useState } from "react";
 import Link from "next/link";
 import { Receipt } from "@/lib/types";
 import { getSettings, formatJPY, formatTWD, toTWD } from "@/lib/settings";
+import { getLocalReceipts } from "@/lib/local-store";
 
 const CATEGORY_COLORS: Record<string, string> = {
   餐飲: "#f97316", 交通: "#3b82f6", 購物: "#a855f7",
@@ -12,7 +13,6 @@ const CATEGORY_COLORS: Record<string, string> = {
 export default function Dashboard() {
   const [receipts, setReceipts] = useState<Receipt[]>([]);
   const [loading, setLoading] = useState(true);
-  const [isDemo, setIsDemo] = useState(false);
 
   const settings = typeof window !== "undefined" ? getSettings() : null;
   const exchangeRate = settings?.exchangeRate ?? 0.21;
@@ -20,11 +20,9 @@ export default function Dashboard() {
   const tripDays = settings?.tripDays ?? 25;
 
   useEffect(() => {
-    fetch("/api/debug").then(r => r.json()).then(d => setIsDemo(d.demoMode));
-    fetch("/api/notion")
-      .then((r) => r.json())
-      .then((data) => { setReceipts(data); setLoading(false); })
-      .catch(() => setLoading(false));
+    const data = getLocalReceipts().sort((a, b) => b.date.localeCompare(a.date));
+    setReceipts(data);
+    setLoading(false);
   }, []);
 
   const today = new Date().toISOString().split("T")[0];
@@ -37,13 +35,16 @@ export default function Dashboard() {
 
   return (
     <>
-      {isDemo && <div className="demo-banner">🎭 DEMO 模式 — 使用假資料</div>}
       <div className="header">
         <div>
-          <div style={{ fontSize: 18, fontWeight: 700 }}>🇯🇵 日本收據追蹤</div>
-          <div style={{ fontSize: 12, color: "var(--muted)" }}>
-            {receipts.length} 筆記錄
+          <div style={{ fontSize: 18, fontWeight: 700, display: "flex", alignItems: "center", gap: 8 }}>
+            🇯🇵 日本收據追蹤
+            <span style={{
+              fontSize: 10, fontWeight: 600, padding: "2px 7px",
+              borderRadius: 20, background: "var(--border)", color: "var(--muted)",
+            }}>Demo</span>
           </div>
+          <div style={{ fontSize: 12, color: "var(--muted)" }}>{receipts.length} 筆記錄</div>
         </div>
         <Link href="/settings" style={{ color: "var(--muted)", fontSize: 22 }}>⚙️</Link>
       </div>
@@ -53,18 +54,13 @@ export default function Dashboard() {
         <div className="card" style={{ marginBottom: 16 }}>
           <div style={{ display: "flex", justifyContent: "space-between", marginBottom: 8 }}>
             <span style={{ fontSize: 13, color: "var(--muted)" }}>旅程總預算</span>
-            <span style={{ fontSize: 13, color: "var(--muted)" }}>
-              {Math.round(budgetUsed)}% 已用
-            </span>
+            <span style={{ fontSize: 13, color: "var(--muted)" }}>{Math.round(budgetUsed)}% 已用</span>
           </div>
           <div className="progress-bar" style={{ marginBottom: 8 }}>
-            <div
-              className="progress-fill"
-              style={{
-                width: `${budgetUsed}%`,
-                backgroundColor: budgetUsed > 90 ? "var(--danger)" : budgetUsed > 70 ? "var(--warning)" : "var(--success)",
-              }}
-            />
+            <div className="progress-fill" style={{
+              width: `${budgetUsed}%`,
+              backgroundColor: budgetUsed > 90 ? "var(--danger)" : budgetUsed > 70 ? "var(--warning)" : "var(--success)",
+            }} />
           </div>
           <div style={{ display: "flex", justifyContent: "space-between" }}>
             <div>
@@ -97,14 +93,10 @@ export default function Dashboard() {
         {/* Quick Actions */}
         <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 12, marginBottom: 24 }}>
           <Link href="/scan">
-            <button className="btn btn-primary" style={{ fontSize: 16 }}>
-              📷 掃描收據
-            </button>
+            <button className="btn btn-primary" style={{ fontSize: 16 }}>📷 掃描收據</button>
           </Link>
           <Link href="/add">
-            <button className="btn btn-secondary" style={{ fontSize: 16 }}>
-              ✏️ 手動新增
-            </button>
+            <button className="btn btn-secondary" style={{ fontSize: 16 }}>✏️ 手動新增</button>
           </Link>
         </div>
 
@@ -122,10 +114,8 @@ export default function Dashboard() {
           <div className="card">
             {recent.map((r) => (
               <div key={r.id} className="receipt-card">
-                <div
-                  className="category-dot"
-                  style={{ backgroundColor: CATEGORY_COLORS[r.category] ?? "#94a3b8" }}
-                />
+                <div className="category-dot"
+                  style={{ backgroundColor: CATEGORY_COLORS[r.category] ?? "#94a3b8" }} />
                 <div style={{ flex: 1, minWidth: 0 }}>
                   <div style={{ fontWeight: 600, fontSize: 14, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
                     {r.storeName}
@@ -136,9 +126,7 @@ export default function Dashboard() {
                 </div>
                 <div style={{ textAlign: "right", flexShrink: 0 }}>
                   <div style={{ fontWeight: 700 }}>{formatJPY(r.amountJPY)}</div>
-                  <div style={{ fontSize: 12, color: "var(--muted)" }}>
-                    {formatTWD(toTWD(r.amountJPY, exchangeRate))}
-                  </div>
+                  <div style={{ fontSize: 12, color: "var(--muted)" }}>{formatTWD(toTWD(r.amountJPY, exchangeRate))}</div>
                 </div>
               </div>
             ))}
@@ -155,20 +143,16 @@ export default function Dashboard() {
 
       <nav className="nav">
         <Link href="/" className="nav-item active">
-          <span style={{ fontSize: 20 }}>🏠</span>
-          <span>首頁</span>
+          <span style={{ fontSize: 20 }}>🏠</span><span>首頁</span>
         </Link>
         <Link href="/scan" className="nav-item">
-          <span style={{ fontSize: 20 }}>📷</span>
-          <span>掃描</span>
+          <span style={{ fontSize: 20 }}>📷</span><span>掃描</span>
         </Link>
         <Link href="/history" className="nav-item">
-          <span style={{ fontSize: 20 }}>📋</span>
-          <span>記錄</span>
+          <span style={{ fontSize: 20 }}>📋</span><span>記錄</span>
         </Link>
         <Link href="/stats" className="nav-item">
-          <span style={{ fontSize: 20 }}>📊</span>
-          <span>統計</span>
+          <span style={{ fontSize: 20 }}>📊</span><span>統計</span>
         </Link>
       </nav>
     </>

@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { analyzeReceipt } from "@/lib/gemini";
-import { isDemoMode } from "@/lib/demo-mode";
+import { hasGeminiKey } from "@/lib/demo-mode";
 import { GeminiReceiptResult } from "@/lib/types";
 
 const DEMO_RESULT: GeminiReceiptResult = {
@@ -18,7 +18,7 @@ const DEMO_RESULT: GeminiReceiptResult = {
 
 export async function POST(req: NextRequest) {
   try {
-    if (isDemoMode()) {
+    if (!hasGeminiKey()) {
       await new Promise((r) => setTimeout(r, 1200));
       return NextResponse.json(DEMO_RESULT);
     }
